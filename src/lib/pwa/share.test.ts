@@ -28,6 +28,29 @@ describe("canShareFiles", () => {
   it("is false for no files", () => {
     expect(canShareFiles([], { share, canShare: () => true })).toBe(false);
   });
+
+  it("rejects empty or parameterized MIME types before calling canShare", () => {
+    let called = false;
+    const canShare = () => {
+      called = true;
+      return true;
+    };
+    const emptyType = new File(["x"], "a.heic", { type: "" });
+    const parameterized = new File(["x"], "a.txt", { type: "text/plain;charset=utf-8" });
+    expect(canShareFiles([emptyType], { share, canShare })).toBe(false);
+    expect(canShareFiles([parameterized], { share, canShare })).toBe(false);
+    expect(called).toBe(false);
+  });
+
+  it("forwards title to canShare when provided", () => {
+    let seen: ShareData | undefined;
+    const canShare = (data?: ShareData) => {
+      seen = data;
+      return true;
+    };
+    expect(canShareFiles([photo], { share, canShare }, "Předmět")).toBe(true);
+    expect(seen).toEqual({ files: [photo], title: "Předmět" });
+  });
 });
 
 describe("shareableAttachments", () => {
@@ -56,6 +79,27 @@ describe("shareableAttachments", () => {
     expect(shareableAttachments([], null, { share, canShare: () => true })).toBeNull();
   });
 
+  it("falls back to photos when the notice has a parameterized MIME type", () => {
+    const parameterizedNotice = new File(["%PDF-1.4"], "podnet.pdf", { type: "application/pdf;charset=utf-8" });
+    expect(shareableAttachments([photo], parameterizedNotice, { share, canShare: () => true })).toEqual({
+      files: [photo],
+      withNotice: false,
+    });
+  });
+
+  it("forwards title to canShare when provided", () => {
+    const seen: (ShareData | undefined)[] = [];
+    const canShare = (data?: ShareData) => {
+      seen.push(data);
+      return true;
+    };
+    expect(shareableAttachments([photo], noticePdf, { share, canShare }, "Předmět")).toEqual({
+      files: [photo, noticePdf],
+      withNotice: true,
+    });
+    expect(seen).toEqual([{ files: [photo, noticePdf], title: "Předmět" }]);
+  });
+
   it("is null when files can't be shared", () => {
     expect(shareableAttachments([photo], noticePdf, { share, canShare: () => false })).toBeNull();
     expect(shareableAttachments([], noticePdf, { share, canShare: () => true })?.files).toEqual([noticePdf]);
@@ -67,6 +111,9 @@ describe("shareFiles", () => {
     expect(await shareFiles([photo], "t", { share: async () => {} })).toBe("shared");
     const abort = Object.assign(new Error("closed"), { name: "AbortError" });
     expect(await shareFiles([photo], "t", { share: () => Promise.reject(abort) })).toBe("cancelled");
+    expect(await shareFiles([photo], "t", { share: () => Promise.reject(new DOMException("closed", "AbortError")) })).toBe(
+      "cancelled",
+    );
     expect(await shareFiles([photo], "t", { share: () => Promise.reject(new Error("NotAllowed")) })).toBe("failed");
   });
 });

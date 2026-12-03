@@ -17,8 +17,7 @@ export function ShareAttachments({
 }) {
   const [state, setState] = useState<"idle" | "sharing" | "failed">("idle");
   // Rendered only after the user has gone through the form, never on the server
-  const share = typeof navigator === "undefined" ? null : shareableAttachments(photos, notice);
-
+  const share = typeof navigator === "undefined" ? null : shareableAttachments(photos, notice, navigator, subject);
   if (!share) return null;
 
   async function onShare() {
