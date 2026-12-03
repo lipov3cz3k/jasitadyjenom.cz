@@ -92,6 +92,7 @@ describe("buildNoticeDocument", () => {
       dateTime: "5. 11. 2026 8:30",
       timeSpan: "od 5. 11. 2026 8:30:12 do 8:36:05 (5 min)",
       address: "Bulharská 615/5, Vršovice, 10100 Praha 10",
+      gpsCoords: "50.071800, 14.457000",
       gpsLabel: "50.071800, 14.457000 (Mapy.com)",
       mapUrl: "https://mapy.com/fnc/v1/showmap?center=14.457000,50.071800&zoom=18&marker=true",
       vehicle: "Škoda Octavia, stříbrná",
@@ -108,6 +109,7 @@ describe("buildNoticeDocument", () => {
       "Časy pořízení pocházejí z metadat EXIF (údaj DateTimeOriginal) přiložených souborů.",
     );
     expect(doc.evidenceSection.exifNote).not.toContain("pravé tlačítko");
+    expect(doc.evidenceSection.mapCoords).toBe("50.071800, 14.457000");
     expect(doc.evidenceSection.witnessStatement).toContain("svědeckou výpověď");
 
     expect(doc.notificationSection).not.toBeNull();

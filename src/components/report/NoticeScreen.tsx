@@ -17,7 +17,13 @@ import { ShareAttachments } from "./ShareAttachments";
 import { ScreenHeader, Spinner } from "./ui";
 
 const PORTAL_URL = "https://www.mojedatovaschranka.cz/";
-const PDF_DEBOUNCE_MS = 250;
+
+function replaceBlobUrl(ref: { current: string | null }, nextUrl: string | null) {
+  if (ref.current && ref.current !== nextUrl) {
+    URL.revokeObjectURL(ref.current);
+  }
+  ref.current = nextUrl;
+}
 
 interface Props {
   photos: PhotoItem[];
@@ -36,7 +42,6 @@ interface Props {
 
 type PdfState =
   | { status: "idle" }
-  | { status: "generating"; key: string }
   | { status: "ready"; key: string; file: File; url: string }
   | { status: "error"; key: string };
 
@@ -77,10 +82,11 @@ function NoticeReady(
   const [retryCount, setRetryCount] = useState(0);
   const [pdfState, setPdfState] = useState<PdfState>({ status: "idle" });
 
-  const hasGeneratedOnceRef = useRef(false);
-  const createdUrlsRef = useRef<string[]>([]);
+  const activeUrlRef = useRef<string | null>(null);
+  const completedAttemptRef = useRef<string | null>(null);
 
   const draft = props.draft && props.draft.key === props.currentDraftKey ? props.draft : null;
+  const isEditingDraft = Boolean(draft && editing);
   const draftCaptions = draft?.captions;
   const draftFacts = draft?.facts;
   const draftHarm = draft?.harm;
@@ -134,41 +140,39 @@ function NoticeReady(
   const notice = useMemo<NoticeText>(() => formatNoticeText(doc), [doc]);
   const docSignature = useMemo(() => JSON.stringify(doc), [doc]);
 
+  const latestDocRef = useRef(doc);
   useEffect(() => {
-    const urls = createdUrlsRef.current;
-    return () => {
-      urls.forEach((u) => URL.revokeObjectURL(u));
-    };
-  }, []);
+    latestDocRef.current = doc;
+  });
+
+  useEffect(() => () => replaceBlobUrl(activeUrlRef, null), []);
 
   useEffect(() => {
-    if (draftRequest.kind === "loading") return;
+    if (draftRequest.kind === "loading" || isEditingDraft) return;
+    const attemptKey = `${docSignature}:${retryCount}`;
+    if (completedAttemptRef.current === attemptKey) return;
 
     let cancelled = false;
-    const delay = hasGeneratedOnceRef.current ? PDF_DEBOUNCE_MS : 0;
-
-    const timer = window.setTimeout(() => {
-      setPdfState({ status: "generating", key: docSignature });
-      void import("@/lib/notice/pdf")
-        .then(({ generateNoticePdf }) => generateNoticePdf(doc))
-        .then((file) => {
-          if (cancelled) return;
-          hasGeneratedOnceRef.current = true;
-          const url = URL.createObjectURL(file);
-          createdUrlsRef.current.push(url);
-          setPdfState({ status: "ready", key: docSignature, file, url });
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setPdfState({ status: "error", key: docSignature });
-        });
-    }, delay);
+    void import("@/lib/notice/pdf")
+      .then(({ generateNoticePdf }) => generateNoticePdf(latestDocRef.current))
+      .then((file) => {
+        if (cancelled) return;
+        const url = URL.createObjectURL(file);
+        replaceBlobUrl(activeUrlRef, url);
+        completedAttemptRef.current = attemptKey;
+        setPdfState({ status: "ready", key: docSignature, file, url });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        replaceBlobUrl(activeUrlRef, null);
+        completedAttemptRef.current = null;
+        setPdfState({ status: "error", key: docSignature });
+      });
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
     };
-  }, [doc, docSignature, draftRequest.kind, retryCount]);
+  }, [docSignature, draftRequest.kind, isEditingDraft, retryCount]);
 
   if (draftRequest.kind === "loading") {
     return (
@@ -185,7 +189,14 @@ function NoticeReady(
 
   const activePdf = pdfState.status === "ready" && pdfState.key === docSignature ? pdfState : null;
   const pdfFailed = pdfState.status === "error" && pdfState.key === docSignature;
-  const pdfPreparing = !activePdf && !pdfFailed;
+  const pdfEditingPaused = isEditingDraft && !activePdf;
+  const pdfPreparing = !activePdf && !pdfFailed && !pdfEditingPaused;
+
+  function retryPdf() {
+    completedAttemptRef.current = null;
+    setPdfState({ status: "idle" });
+    setRetryCount((c) => c + 1);
+  }
 
   return (
     <div>
@@ -213,8 +224,9 @@ function NoticeReady(
           pdfUrl={activePdf?.url ?? null}
           pdfFile={activePdf?.file ?? null}
           pdfPreparing={pdfPreparing}
+          pdfEditingPaused={pdfEditingPaused}
           pdfFailed={pdfFailed}
-          onRetryPdf={() => setRetryCount((c) => c + 1)}
+          onRetryPdf={retryPdf}
           photos={photos.map((p) => p.file)}
           dataBoxId={authority.dataBoxId}
           attachments={attachments}
@@ -236,7 +248,10 @@ function NoticeReady(
               {draft ? (
                 <button
                   type="button"
-                  onClick={() => props.onDraftChange(null)}
+                  onClick={() => {
+                    setEditing(false);
+                    props.onDraftChange(null);
+                  }}
                   className="text-muted underline-offset-4 hover:underline"
                 >
                   Použít základní text
@@ -280,6 +295,7 @@ function SendSteps({
   pdfUrl,
   pdfFile,
   pdfPreparing,
+  pdfEditingPaused,
   pdfFailed,
   onRetryPdf,
   photos,
@@ -291,6 +307,7 @@ function SendSteps({
   pdfUrl: string | null;
   pdfFile: File | null;
   pdfPreparing: boolean;
+  pdfEditingPaused: boolean;
   pdfFailed: boolean;
   onRetryPdf: () => void;
   photos: File[];
@@ -346,6 +363,14 @@ function SendSteps({
               className="rounded-lg bg-sign-blue px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90"
             >
               Zkusit vygenerovat PDF znovu
+            </button>
+          ) : pdfEditingPaused ? (
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center rounded-lg bg-sign-blue px-3 py-1.5 text-sm font-medium text-white opacity-50"
+            >
+              Dokončete úpravy textu
             </button>
           ) : (
             <button

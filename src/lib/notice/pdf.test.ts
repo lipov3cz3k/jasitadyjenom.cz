@@ -139,19 +139,13 @@ describe("buildPdfDefinition", () => {
   });
 
   it("never orphans harmHeading at the bottom of page 1 when harm bullets spill to page 2", async () => {
-    const pdfMakeModule = await import("pdfmake");
-    const pdfMake = ("default" in pdfMakeModule ? pdfMakeModule.default : pdfMakeModule) as unknown as {
-      addFonts: (fonts: Record<string, { normal: string; bold: string; italics: string; bolditalics: string }>) => void;
-      setLocalAccessPolicy?: (cb: (p: string) => boolean) => void;
-      setUrlAccessPolicy?: (cb: (url: string) => boolean) => void;
-      createPdf: (def: ReturnType<typeof buildPdfDefinition>) => {
-        getStream: () => Promise<{ _pdfMakePages: Array<{ items: Array<{ type: string; item: { inlines?: Array<{ text: string }> } }> }> }>;
-      };
-    };
+    type PdfMakeServerModule = typeof import("pdfmake");
+    const mod = (await import("pdfmake")) as PdfMakeServerModule & { default?: PdfMakeServerModule };
+    const pdfMake = mod.default ?? mod;
 
     const fontsDir = resolve(process.cwd(), "public/fonts");
-    pdfMake.setLocalAccessPolicy?.((p) => p.startsWith(fontsDir));
-    pdfMake.setUrlAccessPolicy?.(() => false);
+    pdfMake.setLocalAccessPolicy((p) => p.startsWith(fontsDir));
+    pdfMake.setUrlAccessPolicy(() => false);
     pdfMake.addFonts({
       LiberationSans: {
         normal: resolve(fontsDir, "LiberationSans-Regular.ttf"),
@@ -177,7 +171,9 @@ describe("buildPdfDefinition", () => {
       },
     });
 
-    const stream = await pdfMake.createPdf(buildPdfDefinition(doc)).getStream();
+    const stream = (await pdfMake.createPdf(buildPdfDefinition(doc)).getStream()) as unknown as {
+      _pdfMakePages: Array<{ items: Array<{ type: string; item: { inlines?: Array<{ text: string }> } }> }>;
+    };
     expect(stream._pdfMakePages.length).toBeGreaterThanOrEqual(2);
 
     const pageTexts = stream._pdfMakePages.map((page) =>
@@ -194,17 +190,13 @@ describe("buildPdfDefinition", () => {
   });
 
   it("generates a real PDF buffer with subsetted LiberationSans Czech fonts", async () => {
-    const pdfMakeModule = await import("pdfmake");
-    const pdfMake = ("default" in pdfMakeModule ? pdfMakeModule.default : pdfMakeModule) as unknown as {
-      addFonts: (fonts: Record<string, { normal: string; bold: string; italics: string; bolditalics: string }>) => void;
-      setLocalAccessPolicy?: (cb: (p: string) => boolean) => void;
-      setUrlAccessPolicy?: (cb: (url: string) => boolean) => void;
-      createPdf: (def: ReturnType<typeof buildPdfDefinition>) => { getBuffer: () => Promise<Buffer> };
-    };
+    type PdfMakeServerModule = typeof import("pdfmake");
+    const mod = (await import("pdfmake")) as PdfMakeServerModule & { default?: PdfMakeServerModule };
+    const pdfMake = mod.default ?? mod;
 
     const fontsDir = resolve(process.cwd(), "public/fonts");
-    pdfMake.setLocalAccessPolicy?.((p) => p.startsWith(fontsDir));
-    pdfMake.setUrlAccessPolicy?.(() => false);
+    pdfMake.setLocalAccessPolicy((p) => p.startsWith(fontsDir));
+    pdfMake.setUrlAccessPolicy(() => false);
     pdfMake.addFonts({
       LiberationSans: {
         normal: resolve(fontsDir, "LiberationSans-Regular.ttf"),

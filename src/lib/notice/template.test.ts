@@ -43,6 +43,8 @@ Jana Nováková
 Ruská 1, 101 00 Praha 10
 ID datové schránky: abc1234
 
+Věc: Podnět k zahájení řízení o přestupku – neoprávněné stání vozidla RZ 1AB 2345
+
 PODNĚT K ZAHÁJENÍ ŘÍZENÍ O PŘESTUPKU Z MOCI ÚŘEDNÍ
 podle § 42 zákona č. 500/2004 Sb., správní řád
 

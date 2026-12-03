@@ -84,6 +84,7 @@ export interface NoticeDocument {
     dateTime: string;
     timeSpan: string | null;
     address: string;
+    gpsCoords: string;
     gpsLabel: string;
     mapUrl: string;
     vehicle: string | null;
@@ -102,6 +103,7 @@ export interface NoticeDocument {
     heading: string;
     photos: NoticeAttachmentDoc[];
     exifNote: string | null;
+    mapCoords: string;
     mapLabel: string;
     mapUrl: string;
     witnessStatement: string | null;
@@ -260,8 +262,9 @@ export function buildNoticeDocument(input: NoticeInput): NoticeDocument {
 
   const lat = input.point.lat.toFixed(6);
   const lon = input.point.lon.toFixed(6);
+  const gpsCoords = `${lat}, ${lon}`;
   const mapUrl = mapyComUrl(input.point);
-  const gpsLabel = `${lat}, ${lon} (Mapy.com)`;
+  const gpsLabel = `${gpsCoords} (Mapy.com)`;
 
   const draftFacts = input.draft?.facts.trim();
   const conductParagraphs = draftFacts
@@ -313,6 +316,7 @@ export function buildNoticeDocument(input: NoticeInput): NoticeDocument {
       dateTime: formatDateTime(input.takenAt),
       timeSpan,
       address: input.address.trim(),
+      gpsCoords,
       gpsLabel,
       mapUrl,
       vehicle,
@@ -334,6 +338,7 @@ export function buildNoticeDocument(input: NoticeInput): NoticeDocument {
         timed.length > 0
           ? "Časy pořízení pocházejí z metadat EXIF (údaj DateTimeOriginal) přiložených souborů."
           : null,
+      mapCoords: gpsCoords,
       mapLabel: gpsLabel,
       mapUrl,
       witnessStatement: reporter ? "V případě potřeby mohu ve věci podat svědeckou výpověď." : null,

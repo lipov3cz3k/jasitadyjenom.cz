@@ -22,11 +22,6 @@ export {
   type Reporter,
 };
 
-function gpsWithFullUrl(label: string, url: string): string {
-  const coords = label.replace(/\s*\(Mapy\.com\)$/, "");
-  return `${coords} (${url})`;
-}
-
 export function formatNoticeText(doc: NoticeDocument): Notice {
   const { recipient, reporter, titleBlock, factsSection, legalSection, evidenceSection, notificationSection, signature } =
     doc;
@@ -43,6 +38,8 @@ export function formatNoticeText(doc: NoticeDocument): Notice {
     reporter.dataBoxId ? `ID datové schránky: ${reporter.dataBoxId}` : undefined,
     reporter.email ? `E-mail: ${reporter.email}` : undefined,
     "",
+    `Věc: ${doc.subject}`,
+    "",
     titleBlock.title,
     titleBlock.subtitle,
     "",
@@ -50,7 +47,7 @@ export function formatNoticeText(doc: NoticeDocument): Notice {
     `Datum a čas: ${factsSection.dateTime}`,
     factsSection.timeSpan ? `Časové rozmezí: ${factsSection.timeSpan}` : undefined,
     `Místo: ${factsSection.address}`,
-    `Mapa/GPS: ${gpsWithFullUrl(factsSection.gpsLabel, factsSection.mapUrl)}`,
+    `Mapa/GPS: ${factsSection.gpsCoords} (${factsSection.mapUrl})`,
     factsSection.vehicle ? `Vozidlo: ${factsSection.vehicle}` : undefined,
     factsSection.plate ? `RZ: ${factsSection.plate}` : undefined,
     ...(factsSection.conductParagraphs.length > 0 ? ["", factsSection.conductParagraphs.join("\n\n")] : []),
@@ -79,7 +76,7 @@ export function formatNoticeText(doc: NoticeDocument): Notice {
           evidenceSection.exifNote ? `  ${evidenceSection.exifNote}` : undefined,
         ]
       : []),
-    `• Odkaz na mapový podklad: ${gpsWithFullUrl(evidenceSection.mapLabel, evidenceSection.mapUrl)}`,
+    `• Odkaz na mapový podklad: ${evidenceSection.mapCoords} (${evidenceSection.mapUrl})`,
     evidenceSection.witnessStatement ? `• ${evidenceSection.witnessStatement}` : undefined,
     ...(notificationSection ? ["", notificationSection.heading, notificationSection.text] : []),
     "",

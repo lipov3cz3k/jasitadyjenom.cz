@@ -9,13 +9,13 @@ const FONT_PATHS = {
   "LiberationSans-Italic.ttf": "/fonts/LiberationSans-Italic.ttf",
 } as const;
 
-type PdfMakeInstance = {
-  addVirtualFileSystem: (vfs: Record<string, string>) => void;
-  addFonts: (fonts: Record<string, { normal: string; bold: string; italics: string; bolditalics: string }>) => void;
-  createPdf: (docDefinition: TDocumentDefinitions) => { getBlob: () => Promise<Blob> };
-};
+type PdfMakeModule = typeof import("pdfmake/build/pdfmake");
 
-let browserPdfMakePromise: Promise<PdfMakeInstance> | null = null;
+function resolvePdfMake(mod: PdfMakeModule & { default?: PdfMakeModule }): PdfMakeModule {
+  return mod.default ?? mod;
+}
+
+let browserPdfMakePromise: Promise<PdfMakeModule> | null = null;
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -34,7 +34,7 @@ async function fetchFontBytes(url: string): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-async function loadBrowserPdfMake(): Promise<PdfMakeInstance> {
+async function loadBrowserPdfMake(): Promise<PdfMakeModule> {
   if (!browserPdfMakePromise) {
     browserPdfMakePromise = (async () => {
       const [mod, fontEntries] = await Promise.all([
@@ -47,13 +47,14 @@ async function loadBrowserPdfMake(): Promise<PdfMakeInstance> {
         ),
       ]);
 
-      const pdfMake = ("default" in mod ? mod.default : mod) as unknown as PdfMakeInstance;
+      const pdfMake = resolvePdfMake(mod);
       pdfMake.addVirtualFileSystem(Object.fromEntries(fontEntries));
       pdfMake.addFonts({
         [FONT_NAME]: {
           normal: "LiberationSans-Regular.ttf",
           bold: "LiberationSans-Bold.ttf",
           italics: "LiberationSans-Italic.ttf",
+          // The template never combines bold and italic; mapping to Bold saves a 4th ~75 KB font in the PWA precache.
           bolditalics: "LiberationSans-Bold.ttf",
         },
       });
