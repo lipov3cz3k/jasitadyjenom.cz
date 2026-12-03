@@ -1,13 +1,7 @@
 // Handing the finished notice to another app (Datovka, e-mail, Files) through the system share sheet.
-// A data box message is only a subject and attachments, so we share the photos plus the notice as a .txt.
+// A data box message is only a subject and attachments, so we share the photos plus the notice PDF.
 
 type ShareNavigator = Pick<Navigator, "share" | "canShare">;
-
-/** The notice text as a file; the BOM keeps Czech characters readable in Windows Notepad. */
-export function noticeFile(body: string, plate: string): File {
-  const name = `podnet-RZ-${plate.replace(/[^0-9A-Za-z]/g, "").toUpperCase() || "bez-RZ"}.txt`;
-  return new File(["﻿" + body], name, { type: "text/plain;charset=utf-8" });
-}
 
 /** Whether this browser can share these files (Chrome on Android, Safari; not Firefox or most desktops). */
 export function canShareFiles(files: File[], nav: Partial<ShareNavigator> | undefined = globalThis.navigator): boolean {
@@ -20,15 +14,17 @@ export function canShareFiles(files: File[], nav: Partial<ShareNavigator> | unde
 }
 
 /**
- * What to put in the share sheet: photos with the notice, or only the photos where the browser
- * refuses the text file. `null` when sharing files isn't possible here at all.
+ * What to put in the share sheet: photos with the notice PDF, or only the photos where the browser
+ * refuses the PDF (or when the PDF is not ready yet). `null` when sharing files isn't possible here at all.
  */
 export function shareableAttachments(
   photos: File[],
-  notice: File,
+  noticePdf: File | null,
   nav: Partial<ShareNavigator> | undefined = globalThis.navigator,
 ): { files: File[]; withNotice: boolean } | null {
-  if (canShareFiles([...photos, notice], nav)) return { files: [...photos, notice], withNotice: true };
+  if (noticePdf && canShareFiles([...photos, noticePdf], nav)) {
+    return { files: [...photos, noticePdf], withNotice: true };
+  }
   if (canShareFiles(photos, nav)) return { files: photos, withNotice: false };
   return null;
 }
