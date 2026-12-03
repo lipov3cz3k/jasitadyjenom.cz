@@ -1,14 +1,4 @@
-import {
-  buildNoticeDocument,
-  looksLikeCzechPlate,
-  normalizePlate,
-  type Attachment,
-  type DraftText,
-  type Notice,
-  type NoticeDocument,
-  type NoticeInput,
-  type Reporter,
-} from "./document";
+import type { Notice, NoticeDocument } from "./document";
 
 export {
   buildNoticeDocument,
@@ -20,7 +10,7 @@ export {
   type NoticeDocument,
   type NoticeInput,
   type Reporter,
-};
+} from "./document";
 
 export function formatNoticeText(doc: NoticeDocument): Notice {
   const { recipient, reporter, titleBlock, factsSection, legalSection, evidenceSection, notificationSection, signature } =
@@ -89,8 +79,4 @@ export function formatNoticeText(doc: NoticeDocument): Notice {
     subject: doc.subject,
     body: lines.filter((l) => l !== undefined).join("\n"),
   };
-}
-
-export function buildNotice(input: NoticeInput): Notice {
-  return formatNoticeText(buildNoticeDocument(input));
 }

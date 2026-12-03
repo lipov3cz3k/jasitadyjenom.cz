@@ -100,7 +100,9 @@ export function NoticePreview({ doc }: { doc: NoticeDocument }) {
         {factsSection.conductParagraphs.length > 0 && (
           <div className="mt-3 space-y-2.5 text-sm leading-relaxed text-[#2d3748]">
             {factsSection.conductParagraphs.map((paragraph, i) => (
-              <p key={i}>{paragraph}</p>
+              <p key={i} className="whitespace-pre-line">
+                {paragraph}
+              </p>
             ))}
           </div>
         )}

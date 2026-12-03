@@ -43,6 +43,7 @@ describe("NoticePreview", () => {
 
     expect(html).toContain("bg-white");
     expect(html).toContain("color-scheme:light");
+    expect(html).toContain("whitespace-pre-line");
     expect(html).not.toContain("max-h-");
     expect(html).not.toContain("overflow-auto");
     expect(html).toContain("PŘÍJEMCE");

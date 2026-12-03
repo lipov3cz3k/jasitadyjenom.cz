@@ -79,11 +79,9 @@ function NoticeReady(
   const { photos, place, takenAt, form, reporterState, draftRequest, authority, location, offense } = props;
   const [editing, setEditing] = useState(false);
   const [createdAt] = useState(() => new Date());
-  const [retryCount, setRetryCount] = useState(0);
   const [pdfState, setPdfState] = useState<PdfState>({ status: "idle" });
 
   const activeUrlRef = useRef<string | null>(null);
-  const completedAttemptRef = useRef<string | null>(null);
 
   const draft = props.draft && props.draft.key === props.currentDraftKey ? props.draft : null;
   const isEditingDraft = Boolean(draft && editing);
@@ -145,12 +143,20 @@ function NoticeReady(
     latestDocRef.current = doc;
   });
 
-  useEffect(() => () => replaceBlobUrl(activeUrlRef, null), []);
+  useEffect(() => {
+    return () => {
+      replaceBlobUrl(activeUrlRef, null);
+      setPdfState({ status: "idle" });
+    };
+  }, []);
+
+  const pdfStatus = pdfState.status;
+  const pdfKey = pdfState.status === "idle" ? null : pdfState.key;
 
   useEffect(() => {
     if (draftRequest.kind === "loading" || isEditingDraft) return;
-    const attemptKey = `${docSignature}:${retryCount}`;
-    if (completedAttemptRef.current === attemptKey) return;
+    if (pdfStatus === "ready" && pdfKey === docSignature && activeUrlRef.current !== null) return;
+    if (pdfStatus === "error" && pdfKey === docSignature) return;
 
     let cancelled = false;
     void import("@/lib/notice/pdf")
@@ -159,20 +165,18 @@ function NoticeReady(
         if (cancelled) return;
         const url = URL.createObjectURL(file);
         replaceBlobUrl(activeUrlRef, url);
-        completedAttemptRef.current = attemptKey;
         setPdfState({ status: "ready", key: docSignature, file, url });
       })
       .catch(() => {
         if (cancelled) return;
         replaceBlobUrl(activeUrlRef, null);
-        completedAttemptRef.current = null;
         setPdfState({ status: "error", key: docSignature });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [docSignature, draftRequest.kind, isEditingDraft, retryCount]);
+  }, [docSignature, draftRequest.kind, isEditingDraft, pdfStatus, pdfKey]);
 
   if (draftRequest.kind === "loading") {
     return (
@@ -193,9 +197,7 @@ function NoticeReady(
   const pdfPreparing = !activePdf && !pdfFailed && !pdfEditingPaused;
 
   function retryPdf() {
-    completedAttemptRef.current = null;
     setPdfState({ status: "idle" });
-    setRetryCount((c) => c + 1);
   }
 
   return (

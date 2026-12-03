@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Authority } from "../authority/types";
 import { OFFENSES } from "./offenses";
-import { buildNotice, buildNoticeDocument, formatNoticeText, looksLikeCzechPlate, normalizePlate, type NoticeInput } from "./template";
+import { buildNoticeDocument, formatNoticeText, looksLikeCzechPlate, normalizePlate, type NoticeInput } from "./template";
+
+const buildNotice = (input: NoticeInput) => formatNoticeText(buildNoticeDocument(input));
 
 const authority: Authority = {
   name: "Městská část Praha 10",
@@ -27,7 +29,7 @@ const base: NoticeInput = {
   createdAt: new Date("2026-11-05T09:00:00Z"),
 };
 
-describe("buildNotice & formatNoticeText", () => {
+describe("formatNoticeText", () => {
   it("produces unified I.–IV. plain-text notice with full Mapy.com URLs and no Windows EXIF tip", () => {
     const doc = buildNoticeDocument(base);
     const { subject, body } = buildNotice(base);
