@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Authority } from "../authority/types";
 import { OFFENSES } from "./offenses";
-import { buildNotice, looksLikeCzechPlate, normalizePlate, type NoticeInput } from "./template";
+import { buildNotice, buildNoticeDocument, formatNoticeText, looksLikeCzechPlate, normalizePlate, type NoticeInput } from "./template";
 
 const authority: Authority = {
   name: "Městská část Praha 10",
@@ -27,64 +27,78 @@ const base: NoticeInput = {
   createdAt: new Date("2026-11-05T09:00:00Z"),
 };
 
-describe("buildNotice", () => {
-  it("notice with a name", () => {
+describe("buildNotice & formatNoticeText", () => {
+  it("produces unified I.–IV. plain-text notice with full Mapy.com URLs and no Windows EXIF tip", () => {
+    const doc = buildNoticeDocument(base);
     const { subject, body } = buildNotice(base);
+    expect(formatNoticeText(doc)).toEqual({ subject, body });
     expect(subject).toBe("Podnět k zahájení řízení o přestupku – neoprávněné stání vozidla RZ 1AB 2345");
-    expect(body).toBe(`Městská část Praha 10
+    expect(body).toBe(`PŘÍJEMCE
+Městská část Praha 10
 k rukám odboru příslušného k projednávání přestupků v dopravě
 ID datové schránky: irnb7wg
 
-Věc: Podnět k zahájení řízení o přestupku – neoprávněné stání vozidla RZ 1AB 2345
-
-Oznamovatel:
-Jana Nováková, Ruská 1, 101 00 Praha 10
+OZNAMOVATEL
+Jana Nováková
+Ruská 1, 101 00 Praha 10
 ID datové schránky: abc1234
 
-Podávám podnět k zahájení řízení z moci úřední podle § 42 zákona č. 500/2004 Sb., správní řád, ve věci podezření ze spáchání přestupku podle zákona č. 361/2000 Sb., o provozu na pozemních komunikacích.
+PODNĚT K ZAHÁJENÍ ŘÍZENÍ O PŘESTUPKU Z MOCI ÚŘEDNÍ
+podle § 42 zákona č. 500/2004 Sb., správní řád
 
-1. Vozidlo
-Registrační značka: 1AB 2345
-Popis vozidla: Škoda Octavia, stříbrná
-
-2. Místo a čas
-Místo: Bulharská 615/5, Vršovice, 10100 Praha 10
-Souřadnice GPS: 50.071800, 14.457000
+I. Popis skutkového děje
 Datum a čas: 5. 11. 2026 8:30
-Vozidlo je na fotografiích zachyceno od 5. 11. 2026 8:30:12 do 8:36:05 (5 min).
+Časové rozmezí: od 5. 11. 2026 8:30:12 do 8:36:05 (5 min)
+Místo: Bulharská 615/5, Vršovice, 10100 Praha 10
+Mapa/GPS: 50.071800, 14.457000 (https://mapy.com/fnc/v1/showmap?center=14.457000,50.071800&zoom=18&marker=true)
+Vozidlo: Škoda Octavia, stříbrná
+RZ: 1AB 2345
 
-3. Popis jednání
 Vozidlo stálo na chodníku, který smějí užívat pouze chodci. Pro kočárek zbýval průchod asi 50 cm.
+
+II. Právní posouzení a materiální znak přestupku
 Tím mohlo dojít k porušení § 53 odst. 2 zákona č. 361/2000 Sb., o provozu na pozemních komunikacích.
 Na tomto místě zákon zakazuje i zastavení vozidla, pro naplnění skutkové podstaty proto není rozhodné, jak dlouho vozidlo stálo.
 Řidič nebyl v době pořízení fotografií u vozidla. Pokud se řidiče nepodaří zjistit, navrhuji postupovat vůči provozovateli vozidla podle § 125f odst. 2 písm. a) zákona č. 361/2000 Sb., o provozu na pozemních komunikacích (neoprávněné zastavení nebo stání).
 
-4. Důkazy
-Fotografie pořízené na místě přikládám jako přílohy této zprávy:
-– IMG_0001.jpg (pořízena 5. 11. 2026 8:30:12)
-– IMG_0002.jpg (pořízena 5. 11. 2026 8:36:05)
-Časy pořízení pocházejí z metadat EXIF (údaj DateTimeOriginal) přiložených souborů. Lze je ověřit ve vlastnostech souboru (ve Windows: pravé tlačítko myši › Vlastnosti › Podrobnosti › Datum pořízení).
-V případě potřeby mohu ve věci podat svědeckou výpověď.
+III. Důkazní návrhy
+• Fotodokumentace (přiložena k datové zprávě):
+  ◦ IMG_0001.jpg (pořízena 5. 11. 2026 8:30:12)
+  ◦ IMG_0002.jpg (pořízena 5. 11. 2026 8:36:05)
+  Časy pořízení pocházejí z metadat EXIF (údaj DateTimeOriginal) přiložených souborů.
+• Odkaz na mapový podklad: 50.071800, 14.457000 (https://mapy.com/fnc/v1/showmap?center=14.457000,50.071800&zoom=18&marker=true)
+• V případě potřeby mohu ve věci podat svědeckou výpověď.
 
-5. Žádost o sdělení
-Podle § 42 správního řádu žádám o sdělení, zda bylo řízení zahájeno, ve lhůtě 30 dnů ode dne doručení tohoto podnětu.
+IV. Žádost o vyrozumění
+Podle § 42 zákona č. 500/2004 Sb., správní řád žádám o vyrozumění, zda bylo řízení zahájeno, ve lhůtě 30 dnů ode dne doručení tohoto podnětu.
 
 Dne 5. 11. 2026
-Jana Nováková`);
+Jana Nováková
+(odesláno elektronicky prostřednictvím datové schránky)`);
+    expect(body).not.toContain("pravé tlačítko myši");
   });
 
-  it("anonymous notice has no request for notification and no witness statement", () => {
+  it("anonymous notice omits Section IV, witness statement, and datovka note", () => {
     const { body } = buildNotice({ ...base, reporter: null });
-    expect(body).toContain("Oznamovatel: anonymní");
-    expect(body).not.toContain("Žádost o sdělení");
+    expect(body).toContain("OZNAMOVATEL\nAnonymní oznamovatel");
+    expect(body).not.toContain("IV. Žádost o vyrozumění");
     expect(body).not.toContain("svědeckou");
+    expect(body).not.toContain("datové schránky)");
     expect(body.endsWith("Anonymní oznamovatel")).toBe(true);
   });
 
-  it("omits empty optional fields without extra blank lines", () => {
+  it("omits empty optional fields cleanly", () => {
     const { body } = buildNotice({ ...base, vehicle: "  ", details: undefined });
-    expect(body).toContain("Registrační značka: 1AB 2345\n\n2. Místo a čas");
-    expect(body).toContain("pouze chodci.\nTím mohlo");
+    expect(body).not.toContain("Vozidlo:");
+    expect(body).toContain("pouze chodci.\n\nII. Právní posouzení");
+  });
+
+  it("omits RZ row, trailing RZ in subject, and Fotodokumentace when plate and attachments are empty", () => {
+    const { subject, body } = buildNotice({ ...base, plate: "  ", attachments: [] });
+    expect(subject).toBe("Podnět k zahájení řízení o přestupku – neoprávněné stání vozidla");
+    expect(body).not.toContain("RZ:");
+    expect(body).not.toContain("Fotodokumentace");
+    expect(body).toContain("III. Důkazní návrhy\n• Odkaz na mapový podklad:");
   });
 
   it("photos without an EXIF time: no span, no EXIF note, listed last", () => {
@@ -95,8 +109,8 @@ Jana Nováková`);
         { name: "IMG_0001.jpg", takenAt: new Date("2026-11-05T07:30:12Z") },
       ],
     });
-    expect(body).not.toContain("zachyceno od");
-    expect(body).toContain("– IMG_0001.jpg (pořízena 5. 11. 2026 8:30:12)\n– forwarded.jpg\n");
+    expect(body).not.toContain("Časové rozmezí:");
+    expect(body).toContain("  ◦ IMG_0001.jpg (pořízena 5. 11. 2026 8:30:12)\n  ◦ forwarded.jpg\n");
     expect(body).toContain("metadat EXIF");
     const none = buildNotice({ ...base, attachments: [{ name: "a.jpg", takenAt: null }] }).body;
     expect(none).not.toContain("EXIF");
@@ -110,7 +124,7 @@ Jana Nováková`);
         { name: "b.jpg", takenAt: new Date("2026-11-05T23:10:30Z") },
       ],
     });
-    expect(body).toContain("zachyceno od 5. 11. 2026 23:58:00 do 6. 11. 2026 0:10:30 (12 min).");
+    expect(body).toContain("Časové rozmezí: od 5. 11. 2026 23:58:00 do 6. 11. 2026 0:10:30 (12 min)");
   });
 
   it("AI draft replaces the generic description and adds harm and captions", () => {
@@ -119,16 +133,21 @@ Jana Nováková`);
       driverPresent: true,
       draft: {
         facts: "Dodávka stála všemi koly na chodníku.\n\nŘidič byl upozorněn a odešel.",
-        harm: [{ title: "Omezení průchodu chodců", text: "Zůstalo méně než 0,8 m." }],
+        harm: [
+          { title: "Omezení průchodu chodců", text: "Zůstalo méně než 0,8 m." },
+          { title: "", text: "Vozidlo tvořilo rozhledovou překážku." },
+        ],
       },
       attachments: [{ name: "PXL_1.jpg", takenAt: new Date("2026-11-05T07:30:12Z"), caption: "celkový pohled" }],
     });
-    expect(body).toContain("3. Popis jednání\nDodávka stála všemi koly na chodníku.\n\nŘidič byl upozorněn a odešel.\nTím mohlo");
+    expect(body).toContain("RZ: 1AB 2345\n\nDodávka stála všemi koly na chodníku.\n\nŘidič byl upozorněn a odešel.\n\nII.");
     expect(body).not.toContain("Pro kočárek zbýval");
     expect(body).not.toContain("Řidič nebyl");
     expect(body).toContain("Pokud se řidiče nepodaří zjistit");
-    expect(body).toContain("Společenská škodlivost jednání:\n– Omezení průchodu chodců: Zůstalo méně než 0,8 m.\n\n4. Důkazy");
-    expect(body).toContain("– PXL_1.jpg (pořízena 5. 11. 2026 8:30:12) – celkový pohled\n");
+    expect(body).toContain(
+      "Materiální znak přestupku (společenská škodlivost):\n• Omezení průchodu chodců: Zůstalo méně než 0,8 m.\n• Vozidlo tvořilo rozhledovou překážku.\n\nIII. Důkazní návrhy",
+    );
+    expect(body).toContain("  ◦ PXL_1.jpg (pořízena 5. 11. 2026 8:30:12) – celkový pohled\n");
   });
 
   it("only offences that ban stopping say the duration doesn't matter", () => {
@@ -139,12 +158,14 @@ Jana Nováková`);
 
   it("names the department when known", () => {
     const { body } = buildNotice({ ...base, authority: { ...authority, office: "Odbor přestupků v dopravě" } });
-    expect(body.split("\n")[1]).toBe("Odbor přestupků v dopravě");
+    expect(body.split("\n")[2]).toBe("Odbor přestupků v dopravě");
   });
 
   it("'other' without a specific provision uses the user's description", () => {
     const { body } = buildNotice({ ...base, offense: "jine", details: "Vozidlo stálo ve druhé řadě." });
-    expect(body).toContain("3. Popis jednání\nVozidlo stálo ve druhé řadě.\nTím mohlo dojít k porušení pravidel zastavení a stání");
+    expect(body).toContain(
+      "Vozidlo stálo ve druhé řadě.\n\nII. Právní posouzení a materiální znak přestupku\nTím mohlo dojít k porušení pravidel zastavení a stání",
+    );
   });
 
   it("subject fits the data box message limit (255 characters)", () => {
