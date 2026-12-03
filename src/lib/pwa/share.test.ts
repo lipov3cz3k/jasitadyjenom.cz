@@ -1,21 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { canShareFiles, noticeFile, shareableAttachments, shareFiles } from "./share";
+import { canShareFiles, shareableAttachments, shareFiles } from "./share";
 
 const photo = new File(["x"], "a.jpg", { type: "image/jpeg" });
-
-describe("noticeFile", () => {
-  it("is named after the plate and starts with a BOM", async () => {
-    const file = noticeFile("Podnět", "1AB 23-45");
-    expect(file.name).toBe("podnet-RZ-1AB2345.txt");
-    expect(file.type).toContain("text/plain");
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
-  });
-
-  it("has a name even without a plate", () => {
-    expect(noticeFile("x", " ").name).toBe("podnet-RZ-bez-RZ.txt");
-  });
-});
+const noticePdf = new File(["%PDF-1.4"], "podnet-2026-11-05-1AB2345.pdf", { type: "application/pdf" });
 
 describe("canShareFiles", () => {
   const share = async () => {};
@@ -45,23 +32,33 @@ describe("canShareFiles", () => {
 
 describe("shareableAttachments", () => {
   const share = async () => {};
-  const notice = noticeFile("x", "1AB2345");
 
-  it("shares photos with the notice when allowed", () => {
-    expect(shareableAttachments([photo], notice, { share, canShare: () => true })).toEqual({
-      files: [photo, notice],
+  it("shares photos with the PDF notice when allowed", () => {
+    expect(shareableAttachments([photo], noticePdf, { share, canShare: () => true })).toEqual({
+      files: [photo, noticePdf],
       withNotice: true,
     });
   });
 
-  it("drops the text file when the browser refuses it", () => {
-    const canShare = (data?: ShareData) => !data?.files?.some((f) => f.type.startsWith("text/"));
-    expect(shareableAttachments([photo], notice, { share, canShare })).toEqual({ files: [photo], withNotice: false });
+  it("drops the PDF when the browser refuses application/pdf", () => {
+    const canShare = (data?: ShareData) => !data?.files?.some((f) => f.type === "application/pdf");
+    expect(shareableAttachments([photo], noticePdf, { share, canShare })).toEqual({
+      files: [photo],
+      withNotice: false,
+    });
+  });
+
+  it("shares only photos when PDF is null", () => {
+    expect(shareableAttachments([photo], null, { share, canShare: () => true })).toEqual({
+      files: [photo],
+      withNotice: false,
+    });
+    expect(shareableAttachments([], null, { share, canShare: () => true })).toBeNull();
   });
 
   it("is null when files can't be shared", () => {
-    expect(shareableAttachments([photo], notice, { share, canShare: () => false })).toBeNull();
-    expect(shareableAttachments([], notice, { share, canShare: () => true })?.files).toEqual([notice]);
+    expect(shareableAttachments([photo], noticePdf, { share, canShare: () => false })).toBeNull();
+    expect(shareableAttachments([], noticePdf, { share, canShare: () => true })?.files).toEqual([noticePdf]);
   });
 });
 

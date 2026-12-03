@@ -1,19 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { VehicleForm } from "@/lib/analysis/apply";
-import { buildNotice, type Attachment, type Notice as NoticeText } from "@/lib/notice/template";
-import { noticeFile } from "@/lib/pwa/share";
+import type { Authority } from "@/lib/authority/types";
+import { buildNoticeDocument, type NoticeDocument } from "@/lib/notice/document";
+import type { OffenseId } from "@/lib/notice/offenses";
+import { formatNoticeText, type Attachment, type Notice as NoticeText } from "@/lib/notice/template";
 import { CopyButton } from "./CopyButton";
 import { DraftEditor, harmFromLines, type DraftState } from "./DraftEditor";
 import { InstallCard } from "./InstallCard";
 import { Notice } from "./Notice";
+import { NoticePreview } from "./NoticePreview";
 import type { PhotoItem } from "./PhotoPicker";
-import type { DraftRequest, PlaceState, ReporterState } from "./ReportFlow";
+import type { DraftRequest, Located, PlaceState, ReporterState } from "./ReportFlow";
 import { ShareAttachments } from "./ShareAttachments";
 import { ScreenHeader, Spinner } from "./ui";
 
 const PORTAL_URL = "https://www.mojedatovaschranka.cz/";
+
+function replaceBlobUrl(ref: { current: string | null }, nextUrl: string | null) {
+  if (ref.current && ref.current !== nextUrl) {
+    URL.revokeObjectURL(ref.current);
+  }
+  ref.current = nextUrl;
+}
 
 interface Props {
   photos: PhotoItem[];
@@ -30,13 +40,14 @@ interface Props {
   onBack: () => void;
 }
 
-export function NoticeScreen(props: Props) {
-  const { photos, place, takenAt, form, reporterState, draftRequest } = props;
-  const [editing, setEditing] = useState(false);
-  const draft = props.draft && props.draft.key === props.currentDraftKey ? props.draft : null;
+type PdfState =
+  | { status: "idle" }
+  | { status: "ready"; key: string; file: File; url: string }
+  | { status: "error"; key: string };
 
-  const authority = place.authority?.match?.authority;
-  if (!authority || !place.location || !takenAt || !form.offense) {
+export function NoticeScreen(props: Props) {
+  const authority = props.place.authority?.match?.authority;
+  if (!authority || !props.place.location || !props.takenAt || !props.form.offense) {
     // The review screen doesn't let the user here without these; guards against stale state
     return (
       <div>
@@ -46,38 +57,126 @@ export function NoticeScreen(props: Props) {
     );
   }
 
-  const attachments: Attachment[] = photos.map((p) => ({
-    name: p.file.name,
-    takenAt: p.takenAt ?? null,
-    caption: draft?.captions[p.id],
-  }));
+  return (
+    <NoticeReady
+      {...props}
+      authority={authority}
+      location={props.place.location}
+      takenAt={props.takenAt}
+      offense={props.form.offense}
+    />
+  );
+}
 
-  const notice = buildNotice({
-    authority,
-    plate: form.plate,
-    vehicle: form.vehicle,
-    offense: form.offense,
-    details: form.details,
-    address: place.address,
-    point: place.location.point,
-    takenAt,
-    attachments,
-    driverPresent: props.driverPresent,
-    draft: draft?.facts.trim() ? { facts: draft.facts.trim(), harm: harmFromLines(draft.harm) } : undefined,
-    reporter: reporterState.anonymous ? null : reporterState.reporter,
-    createdAt: new Date(),
+function NoticeReady(
+  props: Props & {
+    authority: Authority;
+    location: Located;
+    takenAt: Date;
+    offense: OffenseId;
+  },
+) {
+  const { photos, place, takenAt, form, reporterState, draftRequest, authority, location, offense } = props;
+  const [editing, setEditing] = useState(false);
+  const [createdAt] = useState(() => new Date());
+  const [pdfState, setPdfState] = useState<PdfState>({ status: "idle" });
+
+  const activeUrlRef = useRef<string | null>(null);
+
+  const draft = props.draft && props.draft.key === props.currentDraftKey ? props.draft : null;
+  const isEditingDraft = Boolean(draft && editing);
+  const draftCaptions = draft?.captions;
+  const draftFacts = draft?.facts;
+  const draftHarm = draft?.harm;
+
+  const attachments = useMemo<Attachment[]>(
+    () =>
+      photos.map((p) => ({
+        name: p.file.name,
+        takenAt: p.takenAt ?? null,
+        caption: draftCaptions?.[p.id],
+      })),
+    [photos, draftCaptions],
+  );
+
+  const doc = useMemo<NoticeDocument>(
+    () =>
+      buildNoticeDocument({
+        authority,
+        plate: form.plate,
+        vehicle: form.vehicle,
+        offense,
+        details: form.details,
+        address: place.address,
+        point: location.point,
+        takenAt,
+        attachments,
+        driverPresent: props.driverPresent,
+        draft: draftFacts?.trim() ? { facts: draftFacts.trim(), harm: harmFromLines(draftHarm ?? "") } : undefined,
+        reporter: reporterState.anonymous ? null : reporterState.reporter,
+        createdAt,
+      }),
+    [
+      authority,
+      form.plate,
+      form.vehicle,
+      offense,
+      form.details,
+      place.address,
+      location.point,
+      takenAt,
+      attachments,
+      props.driverPresent,
+      draftFacts,
+      draftHarm,
+      reporterState.anonymous,
+      reporterState.reporter,
+      createdAt,
+    ],
+  );
+
+  const notice = useMemo<NoticeText>(() => formatNoticeText(doc), [doc]);
+  const docSignature = useMemo(() => JSON.stringify(doc), [doc]);
+
+  const latestDocRef = useRef(doc);
+  useEffect(() => {
+    latestDocRef.current = doc;
   });
 
-  const file = noticeFile(notice.body, form.plate);
+  useEffect(() => {
+    return () => {
+      replaceBlobUrl(activeUrlRef, null);
+      setPdfState({ status: "idle" });
+    };
+  }, []);
 
-  function download() {
-    const url = URL.createObjectURL(file);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = file.name;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  const pdfStatus = pdfState.status;
+  const pdfKey = pdfState.status === "idle" ? null : pdfState.key;
+
+  useEffect(() => {
+    if (draftRequest.kind === "loading" || isEditingDraft) return;
+    if (pdfStatus === "ready" && pdfKey === docSignature && activeUrlRef.current !== null) return;
+    if (pdfStatus === "error" && pdfKey === docSignature) return;
+
+    let cancelled = false;
+    void import("@/lib/notice/pdf")
+      .then(({ generateNoticePdf }) => generateNoticePdf(latestDocRef.current))
+      .then((file) => {
+        if (cancelled) return;
+        const url = URL.createObjectURL(file);
+        replaceBlobUrl(activeUrlRef, url);
+        setPdfState({ status: "ready", key: docSignature, file, url });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        replaceBlobUrl(activeUrlRef, null);
+        setPdfState({ status: "error", key: docSignature });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [docSignature, draftRequest.kind, isEditingDraft, pdfStatus, pdfKey]);
 
   if (draftRequest.kind === "loading") {
     return (
@@ -90,6 +189,15 @@ export function NoticeScreen(props: Props) {
         </div>
       </div>
     );
+  }
+
+  const activePdf = pdfState.status === "ready" && pdfState.key === docSignature ? pdfState : null;
+  const pdfFailed = pdfState.status === "error" && pdfState.key === docSignature;
+  const pdfEditingPaused = isEditingDraft && !activePdf;
+  const pdfPreparing = !activePdf && !pdfFailed && !pdfEditingPaused;
+
+  function retryPdf() {
+    setPdfState({ status: "idle" });
   }
 
   return (
@@ -114,16 +222,21 @@ export function NoticeScreen(props: Props) {
 
         <SendSteps
           notice={notice}
-          noticeFile={file}
+          filename={doc.filename}
+          pdfUrl={activePdf?.url ?? null}
+          pdfFile={activePdf?.file ?? null}
+          pdfPreparing={pdfPreparing}
+          pdfEditingPaused={pdfEditingPaused}
+          pdfFailed={pdfFailed}
+          onRetryPdf={retryPdf}
           photos={photos.map((p) => p.file)}
           dataBoxId={authority.dataBoxId}
           attachments={attachments}
-          onDownload={download}
         />
 
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-medium">Text podnětu</p>
+            <p className="font-medium">Náhled podnětu</p>
             <div className="flex flex-wrap gap-3 text-sm">
               {draft && (
                 <button
@@ -137,7 +250,10 @@ export function NoticeScreen(props: Props) {
               {draft ? (
                 <button
                   type="button"
-                  onClick={() => props.onDraftChange(null)}
+                  onClick={() => {
+                    setEditing(false);
+                    props.onDraftChange(null);
+                  }}
                   className="text-muted underline-offset-4 hover:underline"
                 >
                   Použít základní text
@@ -163,9 +279,9 @@ export function NoticeScreen(props: Props) {
               <DraftEditor draft={draft} photos={photos} onChange={props.onDraftChange} />
             </div>
           ) : (
-            <pre className="mt-2 max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-xl border border-border bg-surface p-4 font-sans text-sm leading-relaxed">
-              {notice.body}
-            </pre>
+            <div className="mt-3">
+              <NoticePreview doc={doc} />
+            </div>
           )}
         </div>
 
@@ -177,18 +293,28 @@ export function NoticeScreen(props: Props) {
 
 function SendSteps({
   notice,
-  noticeFile,
+  filename,
+  pdfUrl,
+  pdfFile,
+  pdfPreparing,
+  pdfEditingPaused,
+  pdfFailed,
+  onRetryPdf,
   photos,
   dataBoxId,
   attachments,
-  onDownload,
 }: {
   notice: NoticeText;
-  noticeFile: File;
+  filename: string;
+  pdfUrl: string | null;
+  pdfFile: File | null;
+  pdfPreparing: boolean;
+  pdfEditingPaused: boolean;
+  pdfFailed: boolean;
+  onRetryPdf: () => void;
   photos: File[];
   dataBoxId: string;
   attachments: Attachment[];
-  onDownload: () => void;
 }) {
   return (
     <ol className="space-y-3 text-sm">
@@ -212,22 +338,66 @@ function SendSteps({
         </div>
       </SendStep>
       <SendStep n={4}>
-        Text podnětu vložte do zprávy, nebo ho přiložte jako soubor.
+        Stáhněte si hotový podnět jako PDF a přiložte ho k datové zprávě, případně zkopírujte text.
         <div className="mt-2 flex flex-wrap gap-2">
+          {pdfUrl ? (
+            <>
+              <a
+                href={pdfUrl}
+                download={filename}
+                className="inline-flex items-center rounded-lg bg-sign-blue px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90"
+              >
+                Stáhnout PDF
+              </a>
+              <a
+                href={pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium transition hover:border-sign-blue"
+              >
+                Otevřít PDF
+              </a>
+            </>
+          ) : pdfFailed ? (
+            <button
+              type="button"
+              onClick={onRetryPdf}
+              className="rounded-lg bg-sign-blue px-3 py-1.5 text-sm font-medium text-white transition hover:opacity-90"
+            >
+              Zkusit vygenerovat PDF znovu
+            </button>
+          ) : pdfEditingPaused ? (
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center rounded-lg bg-sign-blue px-3 py-1.5 text-sm font-medium text-white opacity-50"
+            >
+              Dokončete úpravy textu
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center gap-2 rounded-lg bg-sign-blue px-3 py-1.5 text-sm font-medium text-white opacity-50"
+            >
+              <Spinner />
+              Připravuji PDF…
+            </button>
+          )}
           <CopyButton text={notice.body} label="Kopírovat text" />
-          <button
-            type="button"
-            onClick={onDownload}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium transition hover:border-sign-blue"
-          >
-            Stáhnout .txt
-          </button>
         </div>
+        {pdfFailed && (
+          <div className="mt-2">
+            <Notice tone="warning">
+              PDF se nepodařilo vygenerovat. Můžete to zkusit znovu nebo zkopírovat text podnětu.
+            </Notice>
+          </div>
+        )}
       </SendStep>
       <SendStep n={5}>
         Přiložte fotky v původní podobě z telefonu:{" "}
         <span className="text-muted">{attachments.map((a) => a.name).join(", ")}</span>
-        <ShareAttachments photos={photos} notice={noticeFile} subject={notice.subject} />
+        <ShareAttachments photos={photos} notice={pdfFile} preparing={pdfPreparing} subject={notice.subject} />
       </SendStep>
       <SendStep n={6}>Odešlete. Zprávy úřadům jsou zdarma.</SendStep>
     </ol>
