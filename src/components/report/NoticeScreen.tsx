@@ -89,6 +89,8 @@ function NoticeReady(
   const draftFacts = draft?.facts;
   const draftHarm = draft?.harm;
 
+  const photoFiles = useMemo(() => photos.map((p) => p.file), [photos]);
+
   const attachments = useMemo<Attachment[]>(
     () =>
       photos.map((p) => ({
@@ -229,7 +231,7 @@ function NoticeReady(
           pdfEditingPaused={pdfEditingPaused}
           pdfFailed={pdfFailed}
           onRetryPdf={retryPdf}
-          photos={photos.map((p) => p.file)}
+          photos={photoFiles}
           dataBoxId={authority.dataBoxId}
           attachments={attachments}
         />

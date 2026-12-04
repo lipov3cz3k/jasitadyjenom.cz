@@ -69,4 +69,13 @@ describe("shared photos", () => {
     expect(await storeSharedPhotos([], storage)).toBe(0);
     expect(await takeSharedPhotos(storage)).toEqual([]);
   });
+
+  it("infers MIME type for shared HEIC photos with an empty type", async () => {
+    const storage = memoryCaches();
+    const heic = new File(["heic"], "IMG_0001.HEIC", { type: "", lastModified: 1_700_000_000_000 });
+    expect(await storeSharedPhotos([heic], storage)).toBe(1);
+    const [restored] = await takeSharedPhotos(storage);
+    expect(restored.name).toBe("IMG_0001.HEIC");
+    expect(restored.type).toBe("image/heic");
+  });
 });

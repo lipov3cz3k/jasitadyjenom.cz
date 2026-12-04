@@ -29,7 +29,7 @@ import type { DraftFacts, NoticeDraft } from "@/lib/draft/schema";
 import { clearReporter, loadReporter, saveReporter } from "@/lib/notice/reporter-storage";
 import type { Reporter } from "@/lib/notice/template";
 import { combineMetadata, readPhotoMetadata, type LatLon, type PhotoMetadata } from "@/lib/photos/metadata";
-import { isImageFile } from "@/lib/photos/rules";
+import { isImageFile, normalizePhotoFile } from "@/lib/photos/rules";
 import { SHARED_PARAM, takeSharedPhotos } from "@/lib/pwa/share-target";
 import { appendPhotos, postAi } from "./ai-request";
 import { draftKey, type DraftState } from "./DraftEditor";
@@ -321,7 +321,8 @@ function ReportScreens({
   }
 
   async function addPhotos(files: File[]) {
-    const items = files.map((file) => {
+    const items = files.map((raw) => {
+      const file = normalizePhotoFile(raw);
       const url = URL.createObjectURL(file);
       photoUrls.current.push(url);
       return { id: crypto.randomUUID(), file, url };

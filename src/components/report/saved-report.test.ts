@@ -94,6 +94,13 @@ describe("restoreReport", () => {
     expect(restored.snapshot.photoIds).toEqual(["a"]);
   });
 
+  it("normalizes empty or generic photo MIME types on restore", () => {
+    const heicEmpty: StoredPhoto = { ...photo("a", "a.heic"), type: "" };
+    const heicOctet: StoredPhoto = { ...photo("b", "b.HEIC"), type: "application/octet-stream" };
+    const restored = restoreReport(toStoredState(filled, NOW), [heicEmpty, heicOctet], NOW)!;
+    expect(restored.photos.map((p) => p.file.type)).toEqual(["image/heic", "image/heic"]);
+  });
+
   it("turns requests cut off by closing into retryable errors", () => {
     const stored = toStoredState(
       { ...filled, analysis: { kind: "loading" }, draftRequest: { kind: "loading" } },

@@ -5,6 +5,8 @@ import {
   formatBytes,
   isImageFile,
   MAX_MESSAGE_BYTES,
+  normalizePhotoFile,
+  normalizePhotoMime,
   photoSpanMinutes,
 } from "./rules";
 
@@ -69,5 +71,37 @@ describe("isImageFile", () => {
     expect(isImageFile({ name: "IMG_1234.HEIC", type: "" })).toBe(true);
     expect(isImageFile({ name: "notes.pdf", type: "application/pdf" })).toBe(false);
     expect(isImageFile({ name: "readme.txt", type: "text/plain" })).toBe(false);
+  });
+});
+
+describe("normalizePhotoMime", () => {
+  it("infers photo MIME types when empty or application/octet-stream", () => {
+    expect(normalizePhotoMime("IMG_1234.HEIC", "")).toBe("image/heic");
+    expect(normalizePhotoMime("IMG_1234.HEIC", "application/octet-stream")).toBe("image/heic");
+    expect(normalizePhotoMime("photo.JPG", "application/octet-stream")).toBe("image/jpeg");
+  });
+
+  it("strips parameters and preserves explicit MIME types", () => {
+    expect(normalizePhotoMime("photo.jpg", "image/jpeg;charset=utf-8")).toBe("image/jpeg");
+    expect(normalizePhotoMime("photo.png", "image/png")).toBe("image/png");
+    expect(normalizePhotoMime("unknown.bin", "")).toBe("");
+    expect(normalizePhotoMime("unknown.bin", "application/octet-stream")).toBe("application/octet-stream");
+  });
+});
+
+describe("normalizePhotoFile", () => {
+  it("returns the same file when type is already normalized", () => {
+    const original = new File(["x"], "a.jpg", { type: "image/jpeg", lastModified: 123 });
+    expect(normalizePhotoFile(original)).toBe(original);
+  });
+
+  it("rewraps with inferred MIME type while preserving name, time and bytes", async () => {
+    const original = new File(["heic-bytes"], "IMG_1.HEIC", { type: "", lastModified: 456 });
+    const normalized = normalizePhotoFile(original);
+    expect(normalized).not.toBe(original);
+    expect(normalized.name).toBe("IMG_1.HEIC");
+    expect(normalized.type).toBe("image/heic");
+    expect(normalized.lastModified).toBe(456);
+    expect(await normalized.text()).toBe("heic-bytes");
   });
 });
