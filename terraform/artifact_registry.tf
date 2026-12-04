@@ -11,7 +11,18 @@ resource "google_artifact_registry_repository" "app" {
     id     = "keep-recent"
     action = "KEEP"
     most_recent_versions {
-      keep_count = 10
+      keep_count            = 10
+      package_name_prefixes = [var.service_name]
+    }
+  }
+
+  cleanup_policies {
+    id     = "delete-old-preview"
+    action = "DELETE"
+    condition {
+      tag_state             = "ANY"
+      older_than            = "604800s" # 7 days
+      package_name_prefixes = ["preview"]
     }
   }
 

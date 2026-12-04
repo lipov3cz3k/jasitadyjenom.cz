@@ -3,11 +3,12 @@
 # Internal links have prefetch disabled, so one page view is one request in the log.
 
 locals {
-  # Requests of this service from its request log
+  # Requests of this service from its request log (excluding PR preview tags)
   run_requests = join("\n", [
     "resource.type=\"cloud_run_revision\"",
     "resource.labels.service_name=\"${var.service_name}\"",
     "logName=\"projects/${var.project_id}/logs/run.googleapis.com%2Frequests\"",
+    "httpRequest.requestUrl!~\"^https?://pr-[0-9]+---\"",
   ])
 
   # Rough filter for crawlers and uptime checkers; people's browsers don't announce themselves like this
