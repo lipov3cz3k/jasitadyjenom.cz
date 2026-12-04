@@ -4,6 +4,8 @@
 // catches that request, keeps the files in Cache Storage and redirects to the report page, which
 // takes them from there. The photos never reach our server.
 
+import { normalizePhotoMime } from "../photos/rules";
+
 export const SHARE_TARGET_PATH = "/sdilet";
 export const SHARE_TARGET_FIELD = "photos";
 /** Query parameter of the redirect after the service worker stored shared photos. */
@@ -24,7 +26,7 @@ export async function storeSharedPhotos(files: File[], storage: CacheStorage = c
       new Request(new URL(`${SHARE_TARGET_PATH}/${i}`, "https://share.invalid")),
       new Response(file, {
         headers: {
-          "Content-Type": file.type || "application/octet-stream",
+          "Content-Type": normalizePhotoMime(file.name, file.type) || "application/octet-stream",
           [NAME_HEADER]: encodeURIComponent(file.name),
           [MODIFIED_HEADER]: String(file.lastModified),
         },
@@ -47,7 +49,8 @@ export async function takeSharedPhotos(storage: CacheStorage = caches): Promise<
     const name = decodeURIComponent(response.headers.get(NAME_HEADER) ?? "") || "sdilena-fotka.jpg";
     // The file time is only a fallback for photos without EXIF; keep the original when the OS passed it
     const lastModified = Number(response.headers.get(MODIFIED_HEADER)) || Date.now();
-    files.push(new File([blob], name, { type: blob.type, lastModified }));
+    const type = normalizePhotoMime(name, blob.type);
+    files.push(new File([blob], name, { type, lastModified }));
   }
 
   await storage.delete(SHARE_CACHE);

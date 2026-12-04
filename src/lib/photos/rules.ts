@@ -55,9 +55,42 @@ export function photoSpanMinutes(times: Date[]): number | null {
   return (Math.max(...ms) - Math.min(...ms)) / 60_000;
 }
 
-const IMAGE_EXTENSIONS = /\.(jpe?g|png|gif|webp|avif|heic|heif|bmp|tiff?)$/i;
+const PHOTO_MIME_BY_EXTENSION: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  heic: "image/heic",
+  heif: "image/heif",
+  bmp: "image/bmp",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+};
+
+function photoMimeForName(name: string): string | null {
+  const dot = name.lastIndexOf(".");
+  if (dot < 0) return null;
+  const ext = name.slice(dot + 1).toLowerCase();
+  return PHOTO_MIME_BY_EXTENSION[ext] ?? null;
+}
+
+/** Strips MIME parameters and infers missing or generic `application/octet-stream` photo types from the file extension. */
+export function normalizePhotoMime(name: string, type: string): string {
+  const base = type.split(";", 1)[0].trim().toLowerCase();
+  if (base && base !== "application/octet-stream") return base;
+  return photoMimeForName(name) ?? base;
+}
+
+/** Returns a `File` with a normalized MIME type when `file.type` is empty, generic, or parameterized. */
+export function normalizePhotoFile(file: File): File {
+  const type = normalizePhotoMime(file.name, file.type);
+  if (type === file.type) return file;
+  return new File([file], file.name, { type, lastModified: file.lastModified });
+}
 
 /** Accepts `image/*` MIME types and known photo extensions (browsers often leave `type` empty for HEIC). */
 export function isImageFile(file: Pick<File, "name" | "type">): boolean {
-  return file.type.startsWith("image/") || IMAGE_EXTENSIONS.test(file.name);
+  return file.type.startsWith("image/") || photoMimeForName(file.name) !== null;
 }

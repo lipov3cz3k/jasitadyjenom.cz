@@ -7,6 +7,7 @@
 import type { VehicleField, VehicleForm } from "@/lib/analysis/apply";
 import type { EditHint } from "@/lib/photos/editing";
 import type { PhotoMetadata } from "@/lib/photos/metadata";
+import { normalizePhotoMime } from "../../lib/photos/rules";
 import type { DraftState } from "./DraftEditor";
 import type { AnalysisState, DraftRequest, PlaceState, TimeSource } from "./ReportFlow";
 
@@ -105,7 +106,10 @@ export function restoreReport(state: unknown, photos: StoredPhoto[], now: number
   const restored = state.photoIds.flatMap((id) => {
     const p = byId.get(id);
     if (!p) return [];
-    const file = new File([p.blob], p.name, { type: p.type, lastModified: p.lastModified });
+    const file = new File([p.blob], p.name, {
+      type: normalizePhotoMime(p.name, p.type),
+      lastModified: p.lastModified,
+    });
     return [{ id, file, takenAt: p.takenAt, edit: p.edit, metadata: p.metadata }];
   });
 
