@@ -150,6 +150,13 @@ gh variable set GCP_DEPLOYER_SA               --body "$(terraform output -raw de
 gh variable set GAR_REPOSITORY                --body "$(terraform output -raw artifact_registry)"
 ```
 
+Volitelně, pokud chceš povolit PR preview i dalším účtům kromě vlastníka repozitáře
+(přidej je do `preview_actors` v `terraform.tfvars` a pak aktualizuj proměnnou):
+
+```bash
+gh variable set PREVIEW_ACTORS --body "$(terraform output -raw preview_actors)"
+```
+
 Totéž jde nastavit ručně v **Settings → Secrets and variables → Actions → Variables**.
 
 Dokud `GCP_WORKLOAD_IDENTITY_PROVIDER` není nastavená, workflow Deploy se přeskakuje.
@@ -173,7 +180,18 @@ gh workflow run deploy.yml
 ```
 
 Přihlášení přes Workload Identity Federation projde jen z repozitáře
-`lipov3cz3k/jasitadyjenom.cz` a jen z větve `main`.
+`lipov3cz3k/jasitadyjenom.cz` — buď z větve `main` (produkce), nebo z PR
+otevřených přímo v tomto repozitáři (ne z forků) od účtů uvedených v
+`var.preview_actors` (výchozí je `["lipov3cz3k"]`).
+
+### PR preview nasazení
+
+Po přidání labelu `preview` k pull requestu z tohoto repozitáře nasadí workflow
+[Preview](../.github/workflows/preview.yml) změny jako revizi Cloud Runu s 0 %
+produkčního provozu a tagem `pr-<číslo>`. Odkaz na preview se zapíše jako
+komentář do PR a při každém dalším commitu do PR se automaticky přenasadí.
+Odebráním labelu `preview` nebo zavřením PR se tag automaticky uklidí a
+Docker image z balíčku `preview` maže Artifact Registry po 7 dnech.
 
 ## 11. Předvyplnění pomocí AI
 

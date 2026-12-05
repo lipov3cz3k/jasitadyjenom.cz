@@ -18,6 +18,11 @@ output "deployer_service_account" {
   value       = google_service_account.deployer.email
 }
 
+output "preview_actors" {
+  description = "Comma-separated GitHub usernames allowed to trigger PR previews (optional GitHub variable PREVIEW_ACTORS)."
+  value       = join(",", var.preview_actors)
+}
+
 output "dns_records" {
   description = "DNS records Google returns for the domain mapping (to check against dns.tf)."
   value = {

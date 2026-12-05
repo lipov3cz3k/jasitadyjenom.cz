@@ -17,8 +17,15 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.ref"        = "assertion.ref"
   }
 
-  # Accept tokens only from our repository and the main branch
-  attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/main'"
+  # Accept tokens only from our repository: main branch (production) or PRs triggered by
+  # allowed actors (preview). GitHub Actions does not issue OIDC tokens for fork PRs.
+  attribute_condition = join(" && ", [
+    "assertion.repository == '${var.github_repository}'",
+    format(
+      "(assertion.ref == 'refs/heads/main' || (assertion.event_name == 'pull_request' && assertion.ref.startsWith('refs/pull/') && assertion.actor in [%s]))",
+      join(", ", [for actor in var.preview_actors : "'${actor}'"]),
+    ),
+  ])
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"

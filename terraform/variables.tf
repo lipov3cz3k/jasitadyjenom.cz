@@ -44,3 +44,9 @@ variable "ai_model" {
   type        = string
   default     = "gemini-3.5-flash-lite"
 }
+
+variable "preview_actors" {
+  description = "GitHub usernames allowed to deploy and clean up PR previews via Workload Identity Federation."
+  type        = list(string)
+  default     = ["lipov3cz3k"]
+}

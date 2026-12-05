@@ -62,3 +62,15 @@ jobs:
           service: ${{ env.SERVICE }}
           region: ${{ env.REGION }}
           image: ${{ vars.GAR_REPOSITORY }}/${{ env.SERVICE }}:${{ github.sha }}
+          suffix: prod-${{ github.run_number }}-${{ github.run_attempt }}
+
+      - name: Route production traffic to new revision
+        env:
+          CLOUDSDK_AUTH_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CLOUDSDK_CORE_PROJECT: ${{ steps.auth.outputs.project_id }}
+          REVISION: ${{ env.SERVICE }}-prod-${{ github.run_number }}-${{ github.run_attempt }}
+        run: |
+          gcloud run services update-traffic "$SERVICE" \
+            --region "$REGION" \
+            --to-revisions="${REVISION}=100" \
+            --quiet

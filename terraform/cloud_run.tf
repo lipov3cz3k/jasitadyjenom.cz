@@ -54,11 +54,12 @@ resource "google_cloud_run_v2_service" "app" {
   }
 
   lifecycle {
-    # Image and revision metadata are managed by CI (google-github-actions/deploy-cloudrun)
+    # Image, revision metadata, and traffic/preview tags are managed by CI (GitHub Actions)
     ignore_changes = [
       client,
       client_version,
       labels,
+      traffic,
       template[0].labels,
       template[0].revision,
       template[0].containers[0].image,

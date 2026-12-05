@@ -29,6 +29,12 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      {
+        // Keep Cloud Run default and PR preview URLs out of search engine indexes
+        source: "/:path*",
+        missing: [{ type: "host", value: "jasitadyjenom.cz" }],
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
       // Browsers check for a new service worker on every visit; never let a cache answer for it
       { source: "/serwist/:path*", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];
